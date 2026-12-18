@@ -207,7 +207,7 @@ async def validate_chess_move(ctx: RunContext[ChessGameContext], *, output_conte
     try:
         move = chess.Move.from_uci(output.move.strip())
         piece = deps.board.piece_at(move.from_square)
-        chaos_valid = deps.chaos_mode and bool(move) and piece is not None and piece.color == deps.board.turn
+        chaos_valid = deps.chaos_mode and bool(move) and chess.KING not in (move.promotion, move.drop) and piece is not None and piece.color == deps.board.turn
         if move in deps.board.legal_moves or chaos_valid:
             if deps.current:
                 deps.current.status = "accepted"
