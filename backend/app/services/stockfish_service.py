@@ -8,7 +8,7 @@ import time
 import chess
 import chess.engine
 
-from app.config import STOCKFISH_PATH, STOCKFISH_THREADS, STOCKFISH_HASH_MB
+from app.config import STOCKFISH_PATH, STOCKFISH_THREADS, STOCKFISH_HASH_MB, STOCKFISH_EVAL_TIMEOUT
 from app.models.chess_models import EngineLine, PositionEval
 
 logger = logging.getLogger(__name__)
@@ -51,11 +51,19 @@ class StockfishService:
             raise ValueError("Position is not evaluable by Stockfish")
         async with self._lock:
             start = time.monotonic()
-            infos = await self.engine.analyse(
-                board,
-                chess.engine.Limit(depth=depth),
-                multipv=multipv,
-            )
+            # analyse() can wait forever after an engine error, and every game shares this lock.
+            try:
+                async with asyncio.timeout(STOCKFISH_EVAL_TIMEOUT):
+                    infos = await self.engine.analyse(
+                        board,
+                        chess.engine.Limit(depth=depth),
+                        multipv=multipv,
+                    )
+            except (TimeoutError, chess.engine.EngineTerminatedError) as exc:
+                logger.error("Stockfish %s on %s; restarting it", type(exc).__name__, board.fen())
+                self._transport.close()
+                await self.start()
+                raise
             elapsed_ms = int((time.monotonic() - start) * 1000)
 
         # multipv returns a list of InfoDicts; single PV returns a single dict

@@ -245,6 +245,7 @@ All settings are configurable via environment variables with sensible defaults.
 | `DEFAULT_MODEL_ELO` | `1500.0` | Starting ELO for new models |
 | `STOCKFISH_THREADS` | `2` | Stockfish eval engine threads |
 | `STOCKFISH_HASH_MB` | `128` | Stockfish eval engine hash table (MB) |
+| `STOCKFISH_EVAL_TIMEOUT` | `30` | Seconds before a stuck evaluation is abandoned |
 | `STOCKFISH_DEPTH_LIVE` | `18` | Stockfish search depth during live games |
 | `STOCKFISH_DEPTH_DEEP` | `22` | Stockfish search depth for post-game analysis |
 | `STOCKFISH_PLAYER_THREADS` | `1` | Stockfish player engine threads |

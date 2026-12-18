@@ -280,6 +280,12 @@ class GameEngine:
             else:
                 san = self.board.san(chess_move)
             self.board.push(chess_move)
+            if is_chaos or not self.board.root().is_valid():
+                # Engines replay the history from its root: an illegal move or root hangs or crashes Stockfish.
+                self.board.clear_stack()
+                # Stockfish segfaults on an en passant square next to an ignored check.
+                if self.board.status() & chess.STATUS_IMPOSSIBLE_CHECK:
+                    self.board.ep_square = None
 
             # In chaos mode, check if a king was captured (game-ending)
             if is_chaos:
@@ -372,7 +378,7 @@ class GameEngine:
             opening_eco: str | None = None
             opening_name: str | None = None
             if self.opening_detector:
-                opening = self.opening_detector.detect(self.board)
+                opening = self.opening_detector.detect(self.board) or self._last_opening
                 if opening:
                     self._last_opening = opening
                     opening_eco = opening["eco"]
@@ -863,8 +869,6 @@ class GameEngine:
         """Generate PGN string with evaluations and narrations as comments."""
         game = chess.pgn.Game()
         game.headers["Event"] = "LLM Chess Arena"
-        if self.config.chaos_mode:
-            game.headers["Variant"] = "Chaos"
         game.headers["White"] = self.config.white_model
         game.headers["Black"] = self.config.black_model
         if self._last_opening:
