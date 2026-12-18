@@ -283,13 +283,10 @@ class GameEngine:
             if is_chaos or not self.board.root().is_valid():
                 # Engines replay the history from its root: an illegal move or root hangs or crashes Stockfish.
                 self.board.clear_stack()
-                # Stockfish segfaults on an en passant square next to an ignored check.
-                if self.board.status() & chess.STATUS_IMPOSSIBLE_CHECK:
-                    self.board.ep_square = None
 
-            # In chaos mode, check if a king was captured (game-ending)
-            if is_chaos:
-                if self.board.king(chess.WHITE) is None:
+            # An illegal move can leave a king en prise, so a legal reply can capture it too.
+            for king_color, winner in ((chess.WHITE, "black"), (chess.BLACK, "white")):
+                if self.board.king(king_color) is None:
                     record = MoveRecord(
                         move_number=self.board.fullmove_number
                         - (1 if current_color == "black" else 0),
@@ -302,7 +299,7 @@ class GameEngine:
                         response_time_ms=elapsed_ms,
                         eval_before=eval_before,
                         eval_after=eval_before,
-                        is_chaos_move=True,
+                        is_chaos_move=is_chaos,
                         input_tokens=usage_data.get("input_tokens"),
                         output_tokens=usage_data.get("output_tokens"),
                         cost_usd=usage_data.get("cost_usd"),
@@ -310,29 +307,7 @@ class GameEngine:
                     self.move_history.append(record)
                     for cb in self.move_callbacks:
                         await cb(record)
-                    return self._build_result("black_wins", "king_captured")
-                if self.board.king(chess.BLACK) is None:
-                    record = MoveRecord(
-                        move_number=self.board.fullmove_number
-                        - (1 if current_color == "black" else 0),
-                        color=current_color,
-                        uci=chess_move.uci(),
-                        san=san,
-                        fen_after=self.board.fen(),
-                        narration=narration,
-                        table_talk=table_talk,
-                        response_time_ms=elapsed_ms,
-                        eval_before=eval_before,
-                        eval_after=eval_before,
-                        is_chaos_move=True,
-                        input_tokens=usage_data.get("input_tokens"),
-                        output_tokens=usage_data.get("output_tokens"),
-                        cost_usd=usage_data.get("cost_usd"),
-                    )
-                    self.move_history.append(record)
-                    for cb in self.move_callbacks:
-                        await cb(record)
-                    return self._build_result("white_wins", "king_captured")
+                    return self._build_result(f"{winner}_wins", "king_captured")
 
             if is_human or is_stockfish:
                 side_label = "Human" if is_human else "Stockfish"
@@ -543,6 +518,15 @@ class GameEngine:
         Returns (move, narration, table_talk, elapsed_ms, usage_data).
         Stockfish moves have no narration, table talk, or usage data.
         """
+        # Chaos only: Stockfish can't search a position where the king is capturable, so take it.
+        king = self.board.king(not self.board.turn)
+        if king is not None:
+            captures = list(self.board.generate_pseudo_legal_moves(to_mask=chess.BB_SQUARES[king]))
+            if captures:
+                capture = max(captures, key=self.board.is_legal)
+                self._last_move_was_chaos = not self.board.is_legal(capture)
+                return capture, "", "", 0, {}
+
         best_move_uci: str | None = None
         elapsed_ms = 0
 

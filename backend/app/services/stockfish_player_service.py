@@ -14,6 +14,7 @@ from app.config import (
     STOCKFISH_MIN_ELO,
     STOCKFISH_MAX_ELO,
 )
+from app.services.stockfish_service import searchable
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class StockfishPlayerService:
         if self._engine is None:
             raise RuntimeError("Stockfish player engine not started")
         start = time.monotonic()
-        result = await self._engine.play(board, chess.engine.Limit(time=time_limit))
+        result = await self._engine.play(searchable(board), chess.engine.Limit(time=time_limit))
         elapsed_ms = int((time.monotonic() - start) * 1000)
         if result.move:
             return result.move.uci(), elapsed_ms

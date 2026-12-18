@@ -14,6 +14,14 @@ from app.models.chess_models import EngineLine, PositionEval
 logger = logging.getLogger(__name__)
 
 
+def searchable(board: chess.Board) -> chess.Board:
+    """Stockfish segfaults on an en passant square next to an ignored check, so drop it from a copy."""
+    if board.status() & chess.STATUS_IMPOSSIBLE_CHECK:
+        board = board.copy(stack=False)
+        board.ep_square = None
+    return board
+
+
 class StockfishService:
     """Persistent Stockfish engine wrapper for async position evaluation."""
 
@@ -55,7 +63,7 @@ class StockfishService:
             try:
                 async with asyncio.timeout(STOCKFISH_EVAL_TIMEOUT):
                     infos = await self.engine.analyse(
-                        board,
+                        searchable(board),
                         chess.engine.Limit(depth=depth),
                         multipv=multipv,
                     )
